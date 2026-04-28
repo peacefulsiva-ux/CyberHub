@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> AI | Neural Forensic Suite</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Animated Background Elements -->
+    <div class="grid-bg"></div>
+    <div class="particles" id="particles"></div>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- Settings Modal -->
+    <div class="modal-overlay" id="settingsModal">
+        <div class="modal">
+            <h3>⚙️ Settings</h3>
+            <div class="toggle-container">
+                <div class="toggle active" id="realTimeToggle" onclick="toggleSetting(this)"></div>
+                <span>Real-time Analysis</span>
+            </div>
+            <div class="toggle-container">
+                <div class="toggle active" id="soundToggle" onclick="toggleSetting(this)"></div>
+                <span>Sound Effects</span>
+            </div>
+            <div class="toggle-container">
+                <div class="toggle" id="darkModeToggle" onclick="toggleSetting(this)"></div>
+                <span>Dark Mode</span>
+            </div>
+            <button class="scan-btn" style="margin-top: 1rem; width: 100%;" onclick="closeModal()">Save Settings</button>
+        </div>
+    </div>
+
+    <div class="app-shell">
+        <aside class="side-nav">
+            <div class="logo">
+                <div class="logo-box"></div>
+                <span>SCRIBE<b>GUARD</b></span>
+            </div>
+            <nav>
+                <div class="nav-link active" onclick="switchTab('forensic')">🔍 Forensic Intel</div>
+                <div class="nav-link" onclick="switchTab('neural')">🧠 Neural Map</div>
+                <div class="nav-link" onclick="switchTab('api')">🔗 API Gateway</div>
+                <div class="nav-link" onclick="openModal()">⚙️ Settings</div>
+            </nav>
+            
+            <!-- Stats Cards -->
+            <div class="stat-card" style="margin-top: 1rem;">
+                <div class="value" id="totalScans">0</div>
+                <div class="label">Total Scans</div>
+            </div>
+            <div class="stat-card">
+                <div class="value" id="aiDetected">0</div>
+                <div class="label">AI Detected</div>
+            </div>
+            <div class="stat-card">
+                <div class="value" id="humanDetected">0</div>
+                <div class="label">Human Written</div>
+            </div>
+
+            <div style="margin-top:auto; font-size:0.7rem; color:var(--text-dim)">
+                <div>SYSTEM STATUS: <span class="badge success">OPTIMAL</span></div>
+                <div style="margin-top: 5px;">v2.4.1 | Neural Engine</div>
+            </div>
+        </aside>
+
+        <main class="workspace">
+            <!-- Quick Actions Toolbar -->
+            <div class="toolbar">
+                <button class="toolbar-btn" onclick="formatText('bold')" title="Bold">B</button>
+                <button class="toolbar-btn" onclick="formatText('italic')" title="Italic">I</button>
+                <button class="toolbar-btn" onclick="formatText('uppercase')" title="Uppercase">AA</button>
+                <button class="toolbar-btn" onclick="clearText()" title="Clear">🗑️</button>
+                <button class="toolbar-btn" onclick="pasteSample()" title="Sample Text">📋</button>
+                <button class="toolbar-btn" onclick="exportResults()" title="Export">📤</button>
+            </div>
+
+            <div class="gui-panel editor-container">
+                <div class="tabs">
+                    <div class="tab active" onclick="switchEditorTab('input')">Input</div>
+                    <div class="tab" onclick="switchEditorTab('preview')">Preview</div>
+                    <div class="tab" onclick="switchEditorTab('analysis')">Analysis</div>
+                </div>
+                <textarea id="textInput" placeholder="Paste intelligence here for forensic analysis..."></textarea>
+                <div class="char-counter" id="charCounter">0 / 10,000 characters</div>
+                <div class="editor-footer">
+                    <span id="wordCount">0 Words</span>
+                    <div style="display: flex; gap: 10px;">
+                        <button class="icon-btn" onclick="clearText()" title="Clear">🗑️</button>
+                        <button class="scan-btn" onclick="runAnalysis()">Initialize Deep Scan</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="gui-panel">
+                <h4 class="panel-header">PROBABILITY DENSITY HEATMAP</h4>
+                <div class="density-grid" id="densityMap"></div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="scanProgress"></div>
+                </div>
+            </div>
+
+            <!-- Analysis Results Panel -->
+            <div class="gui-panel" id="analysisPanel" style="display: none;">
+                <h4 class="panel-header">DETAILED ANALYSIS</h4>
+                <div id="analysisResults">
+                    <div class="stat-card">
+                        <div class="value" id="aiProbability">0%</div>
+                        <div class="label">AI Probability</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="value" id="confidenceScore">0%</div>
+                        <div class="label">Confidence</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="value" id="complexityScore">0</div>
+                        <div class="label">Complexity</div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <aside class="analytics-bar">
+            <div class="gui-panel">
+                <div class="gauge-box">
+                    <svg viewBox="0 0 100 100">
+                        <circle class="track" cx="50" cy="50" r="45"></circle>
+                        <circle id="scoreCircle" class="fill" cx="50" cy="50" r="45"></circle>
+                    </svg>
+                    <div class="score-display">
+                        <h2 id="scoreNum">0</h2>
+                        <small>AI Prob.</small>
+                    </div>
+                </div>
+                <p id="verdict">AWAITING INPUT</p>
+                <div class="badge" id="resultBadge" style="display: none;"></div>
+            </div>
+
+            <div class="gui-panel">
+                <h4 class="panel-header">LINGUISTIC FINGERPRINT</h4>
+                <canvas id="radarChart" width="220" height="220"></canvas>
+            </div>
+
+            <div class="gui-panel">
+                <h4 class="panel-header">SCAN HISTORY</h4>
+                <div id="historyStack"></div>
+            </div>
+        </aside>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>
