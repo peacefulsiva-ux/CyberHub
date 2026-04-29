@@ -3,157 +3,321 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title> AI | Neural Forensic Suite</title>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <meta name="description" content="CyberHub AI Forensics - Detect AI-generated text with advanced linguistic analysis">
+    <title>CyberHub - AI Content Detection</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔍</text></svg>">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <!-- Animated Background Elements -->
-    <div class="grid-bg"></div>
-    <div class="particles" id="particles"></div>
-    <div class="orb orb-1"></div>
-    <div class="orb orb-2"></div>
-    <div class="orb orb-3"></div>
+    <div id="toast" class="toast" role="alert" aria-live="polite"></div>
 
-    <!-- Toast Container -->
-    <div class="toast-container" id="toastContainer"></div>
-
-    <!-- Settings Modal -->
-    <div class="modal-overlay" id="settingsModal">
-        <div class="modal">
-            <h3>⚙️ Settings</h3>
-            <div class="toggle-container">
-                <div class="toggle active" id="realTimeToggle" onclick="toggleSetting(this)"></div>
-                <span>Real-time Analysis</span>
+    <!-- SETTINGS MODAL -->
+    <div id="settingsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="modal-backdrop" onclick="closeModal('settingsModal')"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="settingsTitle">Settings</h3>
+                <button class="close-btn" onclick="closeModal('settingsModal')" aria-label="Close settings">
+                    <i class="fas fa-xmark"></i>
+                </button>
             </div>
-            <div class="toggle-container">
-                <div class="toggle active" id="soundToggle" onclick="toggleSetting(this)"></div>
-                <span>Sound Effects</span>
+            <div class="modal-body">
+                <div class="setting-group">
+                    <label class="setting-label">API Endpoint</label>
+                    <input type="text" id="apiEndpoint" value="http://localhost:3000/analyze" class="setting-input">
+                </div>
+                <div class="setting-group">
+                    <label class="setting-label">Auto-save History</label>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="autoSave" checked>
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="setting-group">
+                    <label class="setting-label">Sound Effects</label>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="soundEffects" checked>
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
             </div>
-            <div class="toggle-container">
-                <div class="toggle" id="darkModeToggle" onclick="toggleSetting(this)"></div>
-                <span>Dark Mode</span>
-            </div>
-            <button class="scan-btn" style="margin-top: 1rem; width: 100%;" onclick="closeModal()">Save Settings</button>
         </div>
     </div>
 
-    <div class="app-shell">
-        <aside class="side-nav">
-            <div class="logo">
-                <div class="logo-box"></div>
-                <span>SCRIBE<b>GUARD</b></span>
+    <!-- HISTORY MODAL -->
+    <div id="historyModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+        <div class="modal-backdrop" onclick="closeModal('historyModal')"></div>
+        <div class="modal-content wide">
+            <div class="modal-header">
+                <h3 id="historyTitle">Analysis History</h3>
+                <button class="close-btn" onclick="closeModal('historyModal')" aria-label="Close history">
+                    <i class="fas fa-xmark"></i>
+                </button>
             </div>
-            <nav>
-                <div class="nav-link active" onclick="switchTab('forensic')">🔍 Forensic Intel</div>
-                <div class="nav-link" onclick="switchTab('neural')">🧠 Neural Map</div>
-                <div class="nav-link" onclick="switchTab('api')">🔗 API Gateway</div>
-                <div class="nav-link" onclick="openModal()">⚙️ Settings</div>
-            </nav>
-            
-            <!-- Stats Cards -->
-            <div class="stat-card" style="margin-top: 1rem;">
-                <div class="value" id="totalScans">0</div>
-                <div class="label">Total Scans</div>
+            <div class="modal-body">
+                <div id="historyList" class="history-list" role="list"></div>
             </div>
-            <div class="stat-card">
-                <div class="value" id="aiDetected">0</div>
-                <div class="label">AI Detected</div>
+        </div>
+    </div>
+
+    <!-- EXPORT MODAL -->
+    <div id="exportModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+        <div class="modal-backdrop" onclick="closeModal('exportModal')"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="exportTitle">Export Report</h3>
+                <button class="close-btn" onclick="closeModal('exportModal')" aria-label="Close export">
+                    <i class="fas fa-xmark"></i>
+                </button>
             </div>
-            <div class="stat-card">
-                <div class="value" id="humanDetected">0</div>
-                <div class="label">Human Written</div>
+            <div class="modal-body">
+                <div class="export-grid">
+                    <button class="export-option" onclick="exportReport('json')">
+                        <i class="fas fa-file-code"></i>
+                        <span>JSON</span>
+                    </button>
+                    <button class="export-option" onclick="exportReport('csv')">
+                        <i class="fas fa-file-spreadsheet"></i>
+                        <span>CSV</span>
+                    </button>
+                    <button class="export-option" onclick="exportReport('pdf')">
+                        <i class="fas fa-file-pdf"></i>
+                        <span>PDF</span>
+                    </button>
+                    <button class="export-option" onclick="exportReport('txt')">
+                        <i class="fas fa-file-lines"></i>
+                        <span>TXT</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN APP -->
+    <div class="app-container">
+        <!-- SIDEBAR -->
+        <aside class="sidebar" role="navigation" aria-label="Main navigation">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <div class="logo-icon">
+                        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="2"/>
+                            <circle cx="16" cy="16" r="6" fill="currentColor"/>
+                            <path d="M16 2v6M16 24v6M2 16h6M24 16h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                    </div>
+                    <span class="logo-text">CyberHub</span>
+                </div>
             </div>
 
-            <div style="margin-top:auto; font-size:0.7rem; color:var(--text-dim)">
-                <div>SYSTEM STATUS: <span class="badge success">OPTIMAL</span></div>
-                <div style="margin-top: 5px;">v2.4.1 | Neural Engine</div>
+            <nav class="sidebar-nav">
+                <button class="nav-item active" data-panel="analyze">
+                    <i class="fas fa-magnifying-glass"></i>
+                    <span>Analyze</span>
+                </button>
+                <button class="nav-item" onclick="openModal('historyModal')">
+                    <i class="fas fa-clock-rotate-left"></i>
+                    <span>History</span>
+                </button>
+                <button class="nav-item" data-panel="batch">
+                    <i class="fas fa-layer-group"></i>
+                    <span>Batch</span>
+                </button>
+                <button class="nav-item" data-panel="compare">
+                    <i class="fas fa-code-compare"></i>
+                    <span>Compare</span>
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="stats-mini">
+                    <div class="stat-mini-item">
+                        <span class="stat-mini-value" id="countTotal">0</span>
+                        <span class="stat-mini-label">Total</span>
+                    </div>
+                    <div class="stat-mini-item">
+                        <span class="stat-mini-value" id="countAI">0</span>
+                        <span class="stat-mini-label">AI</span>
+                    </div>
+                    <div class="stat-mini-item">
+                        <span class="stat-mini-value" id="countHuman">0</span>
+                        <span class="stat-mini-label">Human</span>
+                    </div>
+                </div>
+                <button class="settings-btn" onclick="openModal('settingsModal')" aria-label="Settings">
+                    <i class="fas fa-gear"></i>
+                </button>
             </div>
         </aside>
 
-        <main class="workspace">
-            <!-- Quick Actions Toolbar -->
-            <div class="toolbar">
-                <button class="toolbar-btn" onclick="formatText('bold')" title="Bold">B</button>
-                <button class="toolbar-btn" onclick="formatText('italic')" title="Italic">I</button>
-                <button class="toolbar-btn" onclick="formatText('uppercase')" title="Uppercase">AA</button>
-                <button class="toolbar-btn" onclick="clearText()" title="Clear">🗑️</button>
-                <button class="toolbar-btn" onclick="pasteSample()" title="Sample Text">📋</button>
-                <button class="toolbar-btn" onclick="exportResults()" title="Export">📤</button>
-            </div>
+        <!-- MAIN CONTENT -->
+        <main class="main">
+            <!-- TOP BAR -->
+            <header class="topbar">
+                <div class="topbar-left">
+                    <h1 class="page-title">AI Content Detection</h1>
+                    <p class="page-subtitle">Advanced linguistic analysis to identify AI-generated text</p>
+                </div>
+                <div class="topbar-right">
+                    <div class="status-badge">
+                        <span class="status-dot"></span>
+                        <span>System Online</span>
+                    </div>
+                    <button class="icon-btn" onclick="toggleFullscreen()" aria-label="Toggle fullscreen">
+                        <i class="fas fa-expand"></i>
+                    </button>
+                </div>
+            </header>
 
-            <div class="gui-panel editor-container">
-                <div class="tabs">
-                    <div class="tab active" onclick="switchEditorTab('input')">Input</div>
-                    <div class="tab" onclick="switchEditorTab('preview')">Preview</div>
-                    <div class="tab" onclick="switchEditorTab('analysis')">Analysis</div>
-                </div>
-                <textarea id="textInput" placeholder="Paste intelligence here for forensic analysis..."></textarea>
-                <div class="char-counter" id="charCounter">0 / 10,000 characters</div>
-                <div class="editor-footer">
-                    <span id="wordCount">0 Words</span>
-                    <div style="display: flex; gap: 10px;">
-                        <button class="icon-btn" onclick="clearText()" title="Clear">🗑️</button>
-                        <button class="scan-btn" onclick="runAnalysis()">Initialize Deep Scan</button>
+            <!-- CONTENT AREA -->
+            <div class="content">
+                <!-- INPUT SECTION -->
+                <section class="input-section">
+                    <div class="section-header">
+                        <h2>Text Input</h2>
+                        <div class="input-actions">
+                            <button class="action-btn" onclick="clearInput()" title="Clear">
+                                <i class="fas fa-trash-can"></i>
+                            </button>
+                            <button class="action-btn" onclick="pasteFromClipboard()" title="Paste">
+                                <i class="fas fa-paste"></i>
+                            </button>
+                            <button class="action-btn" onclick="sampleText()" title="Sample">
+                                <i class="fas fa-flask"></i>
+                            </button>
+                        </div>
                     </div>
-                </div>
-            </div>
+                    <div class="input-wrapper">
+                        <textarea id="textInput" placeholder="Paste or type your text here for analysis..." aria-label="Text input for analysis"></textarea>
+                        <div class="input-footer">
+                            <div class="text-stats">
+                                <span><i class="fas fa-font"></i> <span id="charDisplay">0</span> chars</span>
+                                <span><i class="fas fa-list-ol"></i> <span id="wordDisplay">0</span> words</span>
+                                <span><i class="fas fa-text-lines"></i> <span id="lineDisplay">0</span> lines</span>
+                            </div>
+                            <button class="analyze-btn" id="scanBtn" onclick="runAnalysis()">
+                                <i class="fas fa-wave-square"></i>
+                                Analyze Text
+                            </button>
+                        </div>
+                    </div>
+                </section>
 
-            <div class="gui-panel">
-                <h4 class="panel-header">PROBABILITY DENSITY HEATMAP</h4>
-                <div class="density-grid" id="densityMap"></div>
-                <div class="progress-bar">
-                    <div class="progress-fill" id="scanProgress"></div>
-                </div>
-            </div>
+                <!-- RESULTS SECTION -->
+                <section class="results-section">
+                    <div class="section-header">
+                        <h2>Analysis Results</h2>
+                        <button class="export-btn" onclick="openModal('exportModal')">
+                            <i class="fas fa-download"></i>
+                            Export
+                        </button>
+                    </div>
+                    
+                    <div class="results-grid">
+                        <!-- SCORE CARD -->
+                        <div class="result-card score-card">
+                            <div class="card-header">
+                                <h3>AI Probability</h3>
+                            </div>
+                            <div class="score-display">
+                                <div class="score-ring">
+                                    <svg viewBox="0 0 120 120">
+                                        <circle class="score-bg" cx="60" cy="60" r="54"/>
+                                        <circle id="scoreFill" class="score-progress" cx="60" cy="60" r="54"/>
+                                    </svg>
+                                    <div class="score-value">
+                                        <span id="scoreNum">0</span><small>%</small>
+                                    </div>
+                                </div>
+                                <div id="verdictBadge" class="verdict">Waiting for input...</div>
+                            </div>
+                        </div>
 
-            <!-- Analysis Results Panel -->
-            <div class="gui-panel" id="analysisPanel" style="display: none;">
-                <h4 class="panel-header">DETAILED ANALYSIS</h4>
-                <div id="analysisResults">
-                    <div class="stat-card">
-                        <div class="value" id="aiProbability">0%</div>
-                        <div class="label">AI Probability</div>
+                        <!-- METRICS CARD -->
+                        <div class="result-card metrics-card">
+                            <div class="card-header">
+                                <h3>Analysis Metrics</h3>
+                            </div>
+                            <div class="metrics-list">
+                                <div class="metric-item">
+                                    <div class="metric-info">
+                                        <span class="metric-name">Pattern Match</span>
+                                        <span class="metric-value" id="patternScore">--</span>
+                                    </div>
+                                    <div class="metric-bar">
+                                        <div class="metric-fill" id="patternBar" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                                <div class="metric-item">
+                                    <div class="metric-info">
+                                        <span class="metric-name">Vocabulary Score</span>
+                                        <span class="metric-value" id="vocabScore">--</span>
+                                    </div>
+                                    <div class="metric-bar">
+                                        <div class="metric-fill" id="vocabBar" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                                <div class="metric-item">
+                                    <div class="metric-info">
+                                        <span class="metric-name">Complexity Index</span>
+                                        <span class="metric-value" id="complexityScore">--</span>
+                                    </div>
+                                    <div class="metric-bar">
+                                        <div class="metric-fill" id="complexityBar" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                                <div class="metric-item">
+                                    <div class="metric-info">
+                                        <span class="metric-name">Repetition Rate</span>
+                                        <span class="metric-value" id="repetitionScore">--</span>
+                                    </div>
+                                    <div class="metric-bar">
+                                        <div class="metric-fill" id="repetitionBar" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- CONFIDENCE CARD -->
+                        <div class="result-card confidence-card">
+                            <div class="card-header">
+                                <h3>Confidence</h3>
+                            </div>
+                            <div class="confidence-display">
+                                <div class="confidence-value" id="confidenceValue">0%</div>
+                                <div class="confidence-bar-wrapper">
+                                    <div class="confidence-track">
+                                        <div id="confidenceFill" class="confidence-fill" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                                <p class="confidence-label">Analysis confidence level</p>
+                            </div>
+                        </div>
                     </div>
-                    <div class="stat-card">
-                        <div class="value" id="confidenceScore">0%</div>
-                        <div class="label">Confidence</div>
+                </section>
+
+                <!-- LOG SECTION -->
+                <section class="log-section">
+                    <div class="section-header">
+                        <h2>Activity Log</h2>
+                        <button class="clear-btn" onclick="clearLog()">
+                            <i class="fas fa-broom"></i>
+                            Clear
+                        </button>
                     </div>
-                    <div class="stat-card">
-                        <div class="value" id="complexityScore">0</div>
-                        <div class="label">Complexity</div>
+                    <div class="log-container" id="terminalLog" role="log" aria-live="polite">
+                        <div class="log-entry info">System initialized</div>
+                        <div class="log-entry ready">Ready for analysis</div>
                     </div>
-                </div>
+                </section>
             </div>
         </main>
-
-        <aside class="analytics-bar">
-            <div class="gui-panel">
-                <div class="gauge-box">
-                    <svg viewBox="0 0 100 100">
-                        <circle class="track" cx="50" cy="50" r="45"></circle>
-                        <circle id="scoreCircle" class="fill" cx="50" cy="50" r="45"></circle>
-                    </svg>
-                    <div class="score-display">
-                        <h2 id="scoreNum">0</h2>
-                        <small>AI Prob.</small>
-                    </div>
-                </div>
-                <p id="verdict">AWAITING INPUT</p>
-                <div class="badge" id="resultBadge" style="display: none;"></div>
-            </div>
-
-            <div class="gui-panel">
-                <h4 class="panel-header">LINGUISTIC FINGERPRINT</h4>
-                <canvas id="radarChart" width="220" height="220"></canvas>
-            </div>
-
-            <div class="gui-panel">
-                <h4 class="panel-header">SCAN HISTORY</h4>
-                <div id="historyStack"></div>
-            </div>
-        </aside>
     </div>
+
     <script src="script.js"></script>
 </body>
 </html>

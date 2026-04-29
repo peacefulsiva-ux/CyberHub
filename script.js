@@ -1,408 +1,833 @@
-// --- Global State ---
-let stats = { totalScans: 0, aiDetected: 0, humanDetected: 0 };
-let settings = { realTime: true, sound: true, darkMode: true };
+// ============ CYBERHUB ENHANCED SCRIPT ============
 
-// --- Initialize Particles ---
-function createParticles() {
-    const container = document.getElementById('particles');
-    if (!container) return;
-    for (let i = 0; i < 20; i++) {
-        const particle = document.createElement('div');
-        particle.className = 'particle';
-        particle.style.left = Math.random() * 100 + '%';
-        particle.style.animationDelay = Math.random() * 15 + 's';
-        particle.style.animationDuration = (10 + Math.random() * 10) + 's';
-        container.appendChild(particle);
-    }
-}
-createParticles();
+// Initialize Stats from LocalStorage
+let total = parseInt(localStorage.getItem('cyberTotal') || '0');
+let aiCount = parseInt(localStorage.getItem('cyberAI') || '0');
+let humanCount = parseInt(localStorage.getItem('cyberHuman') || '0');
+let analysisHistory = JSON.parse(localStorage.getItem('cyberHistory') || '[]');
+let currentAnalysis = null;
+let autoSaveEnabled = true;
+let soundEnabled = true;
 
-// --- Toast Notifications ---
-function showToast(message, type = 'success') {
-    const container = document.getElementById('toastContainer');
-    const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
-    const icons = { success: '✅', error: '❌', warning: '⚠️' };
-    toast.innerHTML = `
-        <span class="toast-icon">${icons[type]}</span>
-        <span>${message}</span>
-    `;
-    container.appendChild(toast);
-    setTimeout(() => toast.remove(), 4000);
-}
-
-// --- Modal Functions ---
-function openModal() {
-    document.getElementById('settingsModal').classList.add('active');
-}
-function closeModal() {
-    document.getElementById('settingsModal').classList.remove('active');
-    showToast('Settings saved!', 'success');
-}
-function toggleSetting(el) {
-    el.classList.toggle('active');
-}
-
-// --- Tab Switching ---
-function switchTab(tab) {
-    document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
-    event.target.classList.add('active');
-    showToast(`Switched to ${tab}`, 'success');
-}
-function switchEditorTab(tab) {
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-    event.target.classList.add('active');
-    
-    if (tab === 'analysis') {
-        document.getElementById('analysisPanel').style.display = 'block';
-    } else {
-        document.getElementById('analysisPanel').style.display = 'none';
-    }
-}
-
-// --- Text Formatting ---
-function formatText(type) {
-    const textarea = document.getElementById('textInput');
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const text = textarea.value;
-    const selected = text.substring(start, end);
-    
-    if (!selected) return showToast('Select text first', 'warning');
-    
-    let formatted = selected;
-    if (type === 'bold') formatted = `**${selected}**`;
-    if (type === 'italic') formatted = `*${selected}*`;
-    if (type === 'uppercase') formatted = selected.toUpperCase();
-    
-    textarea.value = text.substring(0, start) + formatted + text.substring(end);
-    updateCounters();
-    showToast('Text formatted', 'success');
-}
-
-// --- Clear Text ---
-function clearText() {
-    document.getElementById('textInput').value = '';
-    updateCounters();
-    showToast('Text cleared', 'success');
-}
-
-// --- Sample Text ---
-function pasteSample() {
-    const samples = [
-        "Artificial intelligence has revolutionized the way we approach complex problems. Machine learning algorithms can now process vast amounts of data in seconds, identifying patterns that would take humans decades to discover. The implications of this technology are far-reaching, affecting everything from healthcare to transportation.",
-        "In today's fast-paced digital landscape, businesses must adapt quickly to stay competitive. Companies that embrace innovative technologies like AI and cloud computing are seeing significant improvements in efficiency and customer satisfaction. However, this transformation comes with its own set of challenges.",
-        "The rapid advancement of technology has fundamentally changed how we communicate and work. Modern collaboration tools enable teams to work seamlessly across geographical boundaries, breaking down traditional barriers. This shift has created new opportunities for remote work and global partnerships."
-    ];
-    document.getElementById('textInput').value = samples[Math.floor(Math.random() * samples.length)];
-    updateCounters();
-    showToast('Sample text inserted', 'success');
-}
-
-// --- Export Results ---
-function exportResults() {
-    const text = document.getElementById('textInput').value;
-    const prob = document.getElementById('scoreNum').textContent;
-    const verdict = document.getElementById('verdict').textContent;
-    
-    const data = {
-        timestamp: new Date().toISOString(),
-        text: text,
-        aiProbability: prob,
-        verdict: verdict
-    };
-    
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `scribeguard-scan-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Results exported!', 'success');
-}
-
-// --- Update Counters ---
-function updateCounters() {
-    const text = document.getElementById('textInput').value;
-    const words = text.trim().split(/\s+/).filter(Boolean).length;
-    const chars = text.length;
-    
-    document.getElementById('wordCount').textContent = `${words} Words`;
-    
-    const counter = document.getElementById('charCounter');
-    counter.textContent = `${chars.toLocaleString()} / 10,000 characters`;
-    counter.className = 'char-counter';
-    if (chars > 9000) counter.classList.add('error');
-    else if (chars > 7000) counter.classList.add('warning');
-}
-
-// --- Word Counter Logic ---
-const textInput = document.getElementById('textInput');
-textInput.addEventListener('input', () => {
-    updateCounters();
-    if (settings.realTime) {
-        handleInput();
-        updateRealTimeAnalytics();
-    }
+// Initialize
+document.addEventListener('DOMContentLoaded', () => {
+    updateStatsUI();
+    log('info', 'System initialized');
+    log('ready', 'Ready for analysis');
+    checkAutoSave();
+    setupEventListeners();
 });
 
-// Initialize counters on load
-updateCounters();
-
-// --- Radar Chart Implementation ---
-function drawRadar(data) {
-    const canvas = document.getElementById('radarChart');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const center = 110, radius = 80;
-    ctx.clearRect(0, 0, 220, 220);
-
-    // Background Web
-    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
-    for (let j = 1; j <= 3; j++) {
-        ctx.beginPath();
-        for (let i = 0; i < 5; i++) {
-            const x = center + (radius * (j / 3)) * Math.cos(i * 2 * Math.PI / 5);
-            const y = center + (radius * (j / 3)) * Math.sin(i * 2 * Math.PI / 5);
-            ctx.lineTo(x, y);
-        }
-        ctx.closePath(); ctx.stroke();
+// ============ EVENT LISTENERS ============
+function setupEventListeners() {
+    // Text input events
+    const textInput = document.getElementById('textInput');
+    if (textInput) {
+        textInput.addEventListener('input', syncStats);
+        textInput.addEventListener('paste', () => setTimeout(syncStats, 100));
     }
-
-    // Data Visualization
-    ctx.beginPath();
-    ctx.strokeStyle = '#00f2ff';
-    ctx.fillStyle = 'rgba(0, 242, 255, 0.2)';
-    data.forEach((v, i) => {
-        const r = (v / 100) * radius;
-        const x = center + r * Math.cos(i * 2 * Math.PI / 5);
-        const y = center + r * Math.sin(i * 2 * Math.PI / 5);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    ctx.closePath(); ctx.stroke(); ctx.fill();
-}
-
-// --- Main Analysis Function ---
-function runAnalysis() {
-    const text = textInput.value.trim();
-    if (text.length < 50) {
-        showToast('Please provide more text (min 50 chars)', 'warning');
-        return;
-    }
-
-    // Add loading state
-    const btn = document.querySelector('.scan-btn');
-    btn.classList.add('loading');
-    btn.textContent = 'Scanning...';
     
-    // Progress animation
-    const progress = document.getElementById('scanProgress');
-    let width = 0;
-    const progressInterval = setInterval(() => {
-        width += Math.random() * 15;
-        if (width > 90) clearInterval(progressInterval);
-        progress.style.width = Math.min(width, 90) + '%';
-    }, 100);
-
-    // Simulate analysis delay
-    setTimeout(() => {
-        clearInterval(progressInterval);
-        progress.style.width = '100%';
-        
-        // Generate results
-        const prob = Math.floor(Math.random() * 90) + 5;
-        const confidence = Math.floor(Math.random() * 30) + 70;
-        const complexity = Math.floor(Math.random() * 100);
-        
-        const circle = document.getElementById('scoreCircle');
-        const scoreNum = document.getElementById('scoreNum');
-        const verdict = document.getElementById('verdict');
-        const badge = document.getElementById('resultBadge');
-
-        // Update Score Circle
-        const offset = 283 - (283 * prob) / 100;
-        circle.style.strokeDashoffset = offset;
-        scoreNum.textContent = prob;
-
-        // Dynamic UI States
-        if (prob > 70) {
-            circle.style.stroke = '#ff007f';
-            verdict.textContent = "AI GENERATED";
-            verdict.style.color = '#ff007f';
-            badge.textContent = '🤖 AI Detected';
-            badge.className = 'badge ai';
-            stats.aiDetected++;
-        } else {
-            circle.style.stroke = '#00f2ff';
-            verdict.textContent = "HUMAN SOURCE";
-            verdict.style.color = '#00f2ff';
-            badge.textContent = '👤 Human Written';
-            badge.className = 'badge human';
-            stats.humanDetected++;
-        }
-        badge.style.display = 'inline-block';
-
-        // Update Stats
-        stats.totalScans++;
-        document.getElementById('totalScans').textContent = stats.totalScans;
-        document.getElementById('aiDetected').textContent = stats.aiDetected;
-        document.getElementById('humanDetected').textContent = stats.humanDetected;
-
-        // Update Analysis Panel
-        document.getElementById('aiProbability').textContent = prob + '%';
-        document.getElementById('confidenceScore').textContent = confidence + '%';
-        document.getElementById('complexityScore').textContent = complexity;
-
-        // Update Heatmap with animation
-        const map = document.getElementById('densityMap');
-        map.innerHTML = '';
-        for (let i = 0; i < 40; i++) {
-            const b = document.createElement('div');
-            b.className = 'block';
-            setTimeout(() => {
-                b.classList.add('active');
-                if (Math.random() * 100 < prob) {
-                    b.classList.add(prob > 70 ? 'ai-detected' : 'human-detected');
-                    b.style.background = (prob > 70) ? '#ff007f' : '#00f2ff';
-                }
-            }, i * 20);
-            map.appendChild(b);
-        }
-
-        // Update Chart & History
-        const radarData = [
-            Math.random() * 100,
-            Math.random() * 100,
-            Math.random() * 100,
-            Math.random() * 100,
-            Math.random() * 100
-        ];
-        drawRadar(radarData);
-        
-        const stack = document.getElementById('historyStack');
-        const item = document.createElement('div');
-        item.className = `history-item ${prob > 70 ? 'ai' : 'human'}`;
-        const timestamp = new Date().toLocaleTimeString();
-        item.innerHTML = `
-            <strong>${prob}% Prob.</strong> - ${text.substring(0, 20)}...
-            <div class="timestamp">${timestamp}</div>
-        `;
-        stack.prepend(item);
-
-        // Reset button
-        btn.classList.remove('loading');
-        btn.textContent = 'Initialize Deep Scan';
-        progress.style.width = '0%';
-
-        showToast(`Analysis complete: ${prob > 70 ? 'AI Generated' : 'Human Written'}`, prob > 70 ? 'warning' : 'success');
-    }, 1500);
-}
-
-// Initial Radar State
-drawRadar([45, 60, 55, 70, 50]);
-const backdrop = document.getElementById('backdrop');
-const cardStack = document.getElementById('cardStack');
-const scorePill = document.getElementById('overallScore');
-
-textInput.addEventListener('input', () => {
-    handleInput();
-    updateRealTimeAnalytics();
-});
-
-function handleInput() {
-    const text = textInput.value;
+    // Keyboard shortcuts
+    document.addEventListener('keydown', handleKeyboardShortcuts);
     
-    // 1. Highlight AI-like sentences
-    // For demo purposes, we flag sentences longer than 15 words as "Potentially Robotic"
-    const highlightedText = text.replace(/([A-Z][^.!?]{40,}[.!?])/g, '<span class="ai-pattern">$1</span>');
-    backdrop.innerHTML = highlightedText;
-
-    // 2. Generate Correction Cards
-    const sentences = text.match(/[A-Z][^.!?]*[.!?]/g) || [];
-    cardStack.innerHTML = ''; // Clear previous
-
-    if (sentences.length === 0) {
-        cardStack.innerHTML = '<div class="empty-state">Start writing to see analysis...</div>';
-        return;
-    }
-
-    sentences.forEach((s, i) => {
-        if (s.length > 60) { // Simulate AI detection for long, complex sentences
-            createSuggestionCard("Repetitive Pattern", "This sentence follows a highly predictable AI structure. Try varying the length.");
+    // Modal close on escape
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            document.querySelectorAll('.modal.active').forEach(m => {
+                m.classList.remove('active');
+            });
         }
     });
-
-    // 3. Update Score
-    const score = Math.max(100 - (sentences.length * 2), 40);
-    scorePill.textContent = `Score: ${score}`;
-    scorePill.style.background = score > 70 ? 'var(--green)' : 'var(--magenta)';
+    
+    // Close modal on outside click
+    document.addEventListener('click', (e) => {
+        if (e.target.classList.contains('modal-backdrop')) {
+            e.target.closest('.modal').classList.remove('active');
+        }
+    });
+    
+    // Auto-save toggle
+    const autoSaveToggle = document.getElementById('autoSave');
+    if (autoSaveToggle) {
+        autoSaveToggle.addEventListener('change', (e) => {
+            autoSaveEnabled = e.target.checked;
+            localStorage.setItem('autoSaveEnabled', autoSaveEnabled);
+        });
+    }
+    
+    // Sound effects toggle
+    const soundToggle = document.getElementById('soundEffects');
+    if (soundToggle) {
+        soundToggle.addEventListener('change', (e) => {
+            soundEnabled = e.target.checked;
+            localStorage.setItem('soundEnabled', soundEnabled);
+        });
+    }
 }
 
-function createSuggestionCard(title, desc) {
-    const card = document.createElement('div');
-    card.className = 'suggestion-card';
-    card.innerHTML = `
-        <h5>${title}</h5>
-        <p>${desc}</p>
-        <button class="ghost-btn" style="color:var(--cyan); margin-top:10px; cursor:pointer; background:none; border:none; font-size:0.7rem;">ACCEPT CHANGES</button>
-    `;
-    cardStack.appendChild(card);
+function checkAutoSave() {
+    autoSaveEnabled = localStorage.getItem('autoSaveEnabled') !== 'false';
+    soundEnabled = localStorage.getItem('soundEnabled') !== 'false';
+    
+    const autoSaveEl = document.getElementById('autoSave');
+    const soundEl = document.getElementById('soundEffects');
+    
+    if (autoSaveEl) autoSaveEl.checked = autoSaveEnabled;
+    if (soundEl) soundEl.checked = soundEnabled;
 }
 
-// Sync Scrolling between textarea and backdrop
-textInput.addEventListener('scroll', () => {
-    backdrop.scrollTop = textInput.scrollTop;
-});
-
-// --- Keyboard Shortcuts ---
-document.addEventListener('keydown', (e) => {
+function handleKeyboardShortcuts(e) {
     // Ctrl+Enter to run analysis
     if (e.ctrlKey && e.key === 'Enter') {
         e.preventDefault();
         runAnalysis();
     }
-    // Ctrl+Shift+C to clear
-    if (e.ctrlKey && e.shiftKey && e.key === 'C') {
+    // Ctrl+L to clear input
+    if (e.ctrlKey && e.key === 'l') {
         e.preventDefault();
-        clearText();
+        clearInput();
     }
-    // Escape to close modal
-    if (e.key === 'Escape') {
-        closeModal();
+    // Ctrl+S to save (manual trigger)
+    if (e.ctrlKey && e.key === 's') {
+        e.preventDefault();
+        if (currentAnalysis) {
+            exportReport('json');
+        }
     }
-});
-
-// --- Click outside modal to close ---
-document.getElementById('settingsModal').addEventListener('click', (e) => {
-    if (e.target.id === 'settingsModal') {
-        closeModal();
+    // Ctrl+H to open history
+    if (e.ctrlKey && e.key === 'h') {
+        e.preventDefault();
+        openModal('historyModal');
     }
-});
-
-// --- Real-time Analytics ---
-function updateRealTimeAnalytics() {
-    const text = textInput.value;
-    if (text.length < 10) return;
-    
-    // Update radar with live data based on text characteristics
-    const words = text.split(/\s+/).filter(Boolean);
-    const avgWordLength = words.reduce((a, b) => a + b.length, 0) / (words.length || 1);
-    const sentenceCount = (text.match(/[.!?]+/g) || []).length;
-    const uniqueWordRatio = new Set(words).size / (words.length || 1);
-    
-    // Generate metrics
-    const metrics = [
-        Math.min(avgWordLength * 10, 100),           // Vocabulary complexity
-        Math.min(sentenceCount * 15, 100),           // Sentence variety
-        Math.min(uniqueWordRatio * 100, 100),        // Lexical diversity
-        Math.min((text.length / words.length) * 2, 100), // Average sentence length
-        Math.min(text.split(/[A-Z]/).length * 20, 100)  // Capitalization pattern
-    ];
-    
-    drawRadar(metrics);
+    // F11 for fullscreen
+    if (e.key === 'F11') {
+        e.preventDefault();
+        toggleFullscreen();
+    }
 }
 
-// --- Initialize ---
-console.log('%c🛡️ ScribeGuard AI Initialized', 'color: #00f2ff; font-size: 14px; font-weight: bold;');
-console.log('%cNeural Forensic Suite v2.4.1', 'color: #8b949e;');
+// ============ CORE FUNCTIONS ============
+
+function syncStats() {
+    const text = document.getElementById("textInput").value;
+    const charDisplay = document.getElementById("charDisplay");
+    const wordDisplay = document.getElementById("wordDisplay");
+    const lineDisplay = document.getElementById("lineDisplay");
+    
+    if (charDisplay) charDisplay.innerText = text.length;
+    
+    // Word count
+    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+    if (wordDisplay) wordDisplay.innerText = words;
+    
+    // Line count
+    const lines = text.split('\n').length;
+    if (lineDisplay) lineDisplay.innerText = lines;
+    
+    // Auto-save draft if enabled
+    if (autoSaveEnabled && text.length > 10) {
+        localStorage.setItem('cyberDraft', text);
+    }
+}
+
+function log(type, msg) {
+    const term = document.getElementById("terminalLog");
+    if (term) {
+        term.innerHTML += `<div class="log-entry ${type}">${msg}</div>`;
+        term.scrollTop = term.scrollHeight;
+    }
+    // Play sound if enabled
+    if (soundEnabled && type === 'error') {
+        playSound('error');
+    }
+}
+
+function clearLog() {
+    const term = document.getElementById("terminalLog");
+    if (term) {
+        term.innerHTML = '';
+        log('info', 'Log cleared');
+    }
+}
+
+function playSound(type) {
+    // Simple audio feedback using Web Audio API
+    try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const oscillator = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        
+        if (type === 'error') {
+            oscillator.frequency.value = 200;
+            oscillator.type = 'square';
+        } else {
+            oscillator.frequency.value = 800;
+            oscillator.type = 'sine';
+        }
+        
+        gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+        
+        oscillator.start(audioCtx.currentTime);
+        oscillator.stop(audioCtx.currentTime + 0.1);
+    } catch (e) {
+        // Audio not supported
+    }
+}
+
+// ============ ANALYSIS ============
+
+async function runAnalysis() {
+    const text = document.getElementById("textInput").value;
+    if (text.length < 10) return showToast("Input too short for analysis", "error");
+
+    // UI Reset
+    const btn = document.getElementById("scanBtn");
+    
+    if (!btn) {
+        showToast("UI elements not found", "error");
+        return;
+    }
+    
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Analyzing...';
+    
+    log('info', 'Initializing analysis...');
+
+    // Calculate local metrics
+    const localMetrics = calculateLocalMetrics(text);
+    updateLocalMetrics(localMetrics);
+
+    try {
+        const apiEndpoint = document.getElementById('apiEndpoint')?.value || 'http://localhost:3000/analyze';
+        
+        log('info', `Sending to ${apiEndpoint}...`);
+        
+        const res = await fetch(apiEndpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text })
+        });
+
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+        }
+
+        const data = await res.json();
+        
+        // Validate response
+        if (!data.aiProbability && data.aiProbability !== 0) {
+            throw new Error("Invalid response from server");
+        }
+        
+        // Update Score Ring
+        const score = data.aiProbability || 0;
+        updateScoreDisplay(score, data.verdict);
+        
+        // Confidence (simulated based on text length)
+        const confidence = Math.min(95, 50 + (text.length / 100));
+        updateConfidence(confidence);
+
+        // Store current analysis
+        currentAnalysis = { text, score, verdict: data.verdict, date: new Date() };
+        
+        // Logic for stats
+        total++;
+        if (score > 60) {
+            aiCount++;
+        } else {
+            humanCount++;
+        }
+        saveStats();
+        
+        // Save to history
+        saveToHistory(text.substring(0, 50), score, data.verdict);
+        
+        // Clear draft
+        localStorage.removeItem('cyberDraft');
+        
+        log('info', `Analysis complete. Probability: ${score}%`);
+        log('info', `Verdict: ${data.verdict}`);
+        log('success', 'Report Generated');
+        showToast("Analysis Complete");
+
+    } catch (err) {
+        log('error', 'Connection failed - ' + err.message);
+        showToast("Server unavailable, using local analysis", "error");
+        
+        // Fallback to local analysis
+        runLocalAnalysis(text);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-wave-square"></i> Analyze Text';
+        }
+    }
+}
+
+function updateScoreDisplay(score, verdict) {
+    const scoreNum = document.getElementById("scoreNum");
+    const scoreFill = document.getElementById("scoreFill");
+    const verdictBadge = document.getElementById("verdictBadge");
+    
+    // Update score number
+    if (scoreNum) scoreNum.innerText = score;
+    
+    // Update ring progress (339.292 is the circumference of r=54)
+    if (scoreFill) {
+        const offset = 339.292 - (339.292 * score) / 100;
+        scoreFill.style.strokeDashoffset = offset;
+        
+        // Color based on score
+        const color = score > 60 ? '#ef4444' : '#6366f1';
+        scoreFill.style.stroke = color;
+    }
+    
+    // Update verdict badge
+    if (verdictBadge) {
+        verdictBadge.innerText = verdict || (score > 60 ? 'AI Generated' : 'Human Written');
+        verdictBadge.style.color = score > 60 ? '#ef4444' : '#22c55e';
+    }
+}
+
+function updateConfidence(confidence) {
+    const confFill = document.getElementById('confidenceFill');
+    const confVal = document.getElementById('confidenceValue');
+    
+    if (confFill) confFill.style.width = confidence + '%';
+    if (confVal) confVal.innerText = Math.round(confidence) + '%';
+}
+
+// Fallback local analysis when server is unavailable
+function runLocalAnalysis(text) {
+    log('info', 'Running local analysis...');
+    
+    const metrics = calculateLocalMetrics(text);
+    
+    // Simple heuristic-based scoring
+    let aiScore = 30; // Base score
+    
+    // Adjust based on patterns
+    if (metrics.patternScore > 50) aiScore += 20;
+    if (metrics.vocabScore > 70) aiScore += 15;
+    if (metrics.repetitionScore > 10) aiScore += 15;
+    
+    // Cap at 95
+    aiScore = Math.min(95, aiScore);
+    
+    const score = aiScore;
+    const verdict = score > 60 ? 'AI Generated' : 'Human Written';
+    
+    // Update UI
+    updateScoreDisplay(score, verdict);
+    
+    // Update confidence
+    updateConfidence(60);
+    
+    // Store analysis
+    currentAnalysis = { text, score, verdict, date: new Date(), local: true };
+    
+    // Update stats
+    total++;
+    if (score > 60) aiCount++;
+    else humanCount++;
+    saveStats();
+    
+    // Save to history
+    saveToHistory(text.substring(0, 50), score, verdict);
+    
+    log('info', `Local analysis complete. Probability: ${score}%`);
+    log('info', `Verdict: ${verdict} (Local Mode)`);
+    showToast("Analysis complete (Local Mode)");
+}
+
+function calculateLocalMetrics(text) {
+    if (!text || text.length === 0) {
+        return { patternScore: 0, vocabScore: 0, complexityScore: 0, repetitionScore: 0 };
+    }
+    
+    // Pattern analysis (simple heuristics)
+    const patterns = {
+        repetitive: (text.match(/(.)\1{3,}/g) || []).length,
+        formal: (text.match(/\b(therefore|furthermore|consequently|however|moreover|additionally)\b/gi) || []).length,
+        technical: (text.match(/\b(algorithm|database|function|variable|system|implementation|optimization|methodology)\b/gi) || []).length,
+        aiIndicators: (text.match(/\b(it is important to note|as mentioned previously|in conclusion|it is worth noting)\b/gi) || []).length,
+        bulletPoints: (text.match(/^[\s]*[-•*]\s+/gm) || []).length,
+        numberedLists: (text.match(/^[\s]*\d+[\.\\)]\s+/gm) || []).length
+    };
+    
+    // Vocabulary score (unique words / total words)
+    const words = text.toLowerCase().split(/[\s.,!?;:()[\]{}]+/).filter(w => w.length > 0);
+    const uniqueWords = new Set(words.filter(w => w.length > 2));
+    const vocabScore = words.length > 0 ? Math.round((uniqueWords.size / words.length) * 100) : 0;
+    
+    // Complexity (avg word length)
+    const avgWordLength = words.length > 0 
+        ? words.reduce((sum, w) => sum + w.length, 0) / words.length 
+        : 0;
+    const complexityScore = Math.round(avgWordLength * 10);
+    
+    // Repetition rate
+    const repetitionScore = Math.min(100, Math.round((patterns.repetitive / Math.max(text.length, 1)) * 1000));
+    
+    // Calculate overall pattern score
+    const patternScore = Math.min(100, 
+        patterns.formal * 8 + 
+        patterns.technical * 6 + 
+        patterns.aiIndicators * 12 +
+        patterns.bulletPoints * 3 +
+        patterns.numberedLists * 3
+    );
+    
+    return {
+        patternScore,
+        vocabScore,
+        complexityScore,
+        repetitionScore,
+        formalCount: patterns.formal,
+        technicalCount: patterns.technical,
+        aiIndicatorCount: patterns.aiIndicators
+    };
+}
+
+function updateLocalMetrics(metrics) {
+    const elements = {
+        patternScore: document.getElementById("patternScore"),
+        vocabScore: document.getElementById("vocabScore"),
+        complexityScore: document.getElementById("complexityScore"),
+        repetitionScore: document.getElementById("repetitionScore")
+    };
+    
+    const bars = {
+        patternBar: document.getElementById("patternBar"),
+        vocabBar: document.getElementById("vocabBar"),
+        complexityBar: document.getElementById("complexityBar"),
+        repetitionBar: document.getElementById("repetitionBar")
+    };
+    
+    if (elements.patternScore) elements.patternScore.innerText = metrics.patternScore + '%';
+    if (elements.vocabScore) elements.vocabScore.innerText = metrics.vocabScore + '%';
+    if (elements.complexityScore) elements.complexityScore.innerText = metrics.complexityScore;
+    if (elements.repetitionScore) elements.repetitionScore.innerText = metrics.repetitionScore + '%';
+    
+    // Update metric bars
+    if (bars.patternBar) bars.patternBar.style.width = metrics.patternScore + '%';
+    if (bars.vocabBar) bars.vocabBar.style.width = metrics.vocabScore + '%';
+    if (bars.complexityBar) bars.complexityBar.style.width = Math.min(100, metrics.complexityScore) + '%';
+    if (bars.repetitionBar) bars.repetitionBar.style.width = metrics.repetitionScore + '%';
+}
+
+// ============ HISTORY ============
+
+function saveToHistory(preview, score, verdict) {
+    const entry = {
+        id: Date.now(),
+        date: new Date().toLocaleString(),
+        preview: preview || 'No preview',
+        score: score || 0,
+        verdict: verdict || 'UNKNOWN'
+    };
+    
+    analysisHistory.unshift(entry);
+    if (analysisHistory.length > 50) analysisHistory.pop(); // Keep last 50
+    
+    try {
+        localStorage.setItem('cyberHistory', JSON.stringify(analysisHistory));
+    } catch (e) {
+        log('error', 'Failed to save history: ' + e.message);
+    }
+}
+
+function loadHistory() {
+    const list = document.getElementById('historyList');
+    if (!list) return;
+    
+    if (analysisHistory.length === 0) {
+        list.innerHTML = '<div class="history-empty">No analysis history yet</div>';
+        return;
+    }
+    
+    list.innerHTML = analysisHistory.map(item => `
+        <div class="history-item ${item.score > 60 ? 'ai' : 'human'}" onclick="loadHistoryItem(${item.id})">
+            <div class="history-item-header">
+                <span class="history-date">${item.date}</span>
+                <span class="history-score">${item.score}%</span>
+            </div>
+            <div class="history-preview">${escapeHtml(item.preview)}...</div>
+            <div class="history-verdict">${item.verdict}</div>
+        </div>
+    `).join('');
+}
+
+function loadHistoryItem(id) {
+    const item = analysisHistory.find(h => h.id === id);
+    if (item) {
+        const textInput = document.getElementById("textInput");
+        if (textInput) {
+            textInput.value = item.preview;
+            syncStats();
+        }
+        closeModal('historyModal');
+        showToast('History item loaded');
+    }
+}
+
+function clearHistory() {
+    if (confirm('Are you sure you want to clear all history?')) {
+        analysisHistory = [];
+        localStorage.setItem('cyberHistory', JSON.stringify(analysisHistory));
+        loadHistory();
+        showToast('History cleared');
+        log('info', 'History cleared');
+    }
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// ============ MODALS ============
+
+function openModal(id) {
+    const modal = document.getElementById(id);
+    if (!modal) return;
+    
+    modal.classList.add('active');
+    modal.setAttribute('aria-hidden', 'false');
+    
+    // Focus first input in modal
+    setTimeout(() => {
+        const firstInput = modal.querySelector('input, select, textarea');
+        if (firstInput) firstInput.focus();
+    }, 100);
+    
+    if (id === 'historyModal') loadHistory();
+}
+
+function closeModal(id) {
+    const modal = document.getElementById(id);
+    if (!modal) return;
+    
+    modal.classList.remove('active');
+    modal.setAttribute('aria-hidden', 'true');
+    
+    // Return focus to trigger element
+    const trigger = modal.dataset.trigger;
+    if (trigger) {
+        const el = document.querySelector(trigger);
+        if (el) el.focus();
+    }
+}
+
+// Close modal on outside click
+document.addEventListener('click', (e) => {
+    if (e.target.classList.contains('modal')) {
+        e.target.classList.remove('active');
+        e.target.setAttribute('aria-hidden', 'true');
+    }
+});
+
+// Close modal on escape key
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        document.querySelectorAll('.modal.active').forEach(m => {
+            m.classList.remove('active');
+            m.setAttribute('aria-hidden', 'true');
+        });
+    }
+});
+
+// ============ QUICK ACTIONS ============
+
+function clearInput() {
+    document.getElementById("textInput").value = "";
+    syncStats();
+    showToast('Input cleared');
+}
+
+async function pasteFromClipboard() {
+    try {
+        const text = await navigator.clipboard.readText();
+        document.getElementById("textInput").value = text;
+        syncStats();
+        showToast('Pasted from clipboard');
+    } catch(err) {
+        showToast('Clipboard access denied', 'error');
+    }
+}
+
+function sampleText() {
+    const samples = {
+        ai: "The implementation of machine learning algorithms requires careful consideration of various parameters. Furthermore, the optimization process involves multiple iterations to achieve optimal performance. Consequently, the system must be designed with scalability in mind.",
+        human: "I was walking down the street when I saw the most beautiful sunset. The colors were amazing - oranges and pinks blending together. It made me stop and just admire it for a while. Sometimes you just need to appreciate the simple things in life."
+    };
+    
+    const choice = confirm('OK for AI sample, Cancel for Human sample') ? 'ai' : 'human';
+    document.getElementById("textInput").value = samples[choice];
+    syncStats();
+    showToast('Sample text loaded');
+}
+
+// ============ TOOLBAR ACTIONS ============
+
+function insertTemplate(type) {
+    const templates = {
+        email: "Subject: Project Update\n\nDear Team,\n\nI wanted to provide you with an update on our current progress...\n\nBest regards",
+        article: "Breaking News: Technology Revolution\n\nIn a groundbreaking development, researchers have announced...\n\nThis marks a significant milestone in the field of...",
+        code: "function calculateSum(numbers) {\n  let total = 0;\n  for(let i = 0; i < numbers.length; i++) {\n    total += numbers[i];\n  }\n  return total;\n}",
+        social: "Just had an amazing coffee ☕️ The weather is perfect today! Feeling grateful for this moment. #blessed #morningvibes"
+    };
+    
+    document.getElementById("textInput").value = templates[type] || '';
+    syncStats();
+    showToast(`${type} template inserted`);
+}
+
+function wordCount() {
+    const text = document.getElementById("textInput").value;
+    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+    const chars = text.length;
+    const lines = text.split('\n').length;
+    
+    showToast(`Words: ${words} | Chars: ${chars} | Lines: ${lines}`);
+}
+
+function detectLanguage() {
+    // Simple language detection based on common words
+    const text = document.getElementById("textInput").value.toLowerCase();
+    
+    const languages = {
+        English: ['the', 'is', 'are', 'was', 'were', 'have', 'has', 'been'],
+        Spanish: ['el', 'la', 'los', 'las', 'es', 'son', 'está', 'son'],
+        French: ['le', 'la', 'les', 'est', 'sont', 'avec', 'pour'],
+        German: ['der', 'die', 'das', 'ist', 'sind', 'mit', 'für']
+    };
+    
+    let maxScore = 0;
+    let detected = 'Unknown';
+    
+    for(const [lang, words] of Object.entries(languages)) {
+        const score = words.filter(w => text.includes(w)).length;
+        if(score > maxScore) {
+            maxScore = score;
+            detected = lang;
+        }
+    }
+    
+    showToast(`Detected: ${detected}`);
+}
+
+// ============ EXPORT ============
+
+function exportReport(format) {
+    const text = document.getElementById("textInput")?.value || '';
+    const scoreEl = document.getElementById("scoreNum");
+    const verdictEl = document.getElementById("verdictBadge");
+    
+    const score = scoreEl?.innerText || '0';
+    const verdict = verdictEl?.innerText || 'UNKNOWN';
+    
+    if (!currentAnalysis && text.length < 10) {
+        showToast('No analysis to export', 'error');
+        return;
+    }
+    
+    let content = '';
+    let filename = `cyberhub-report-${Date.now()}`;
+    let mimeType = 'text/plain';
+    
+    switch (format) {
+        case 'json':
+            content = JSON.stringify({
+                text: text,
+                score: score,
+                verdict: verdict,
+                date: new Date().toISOString(),
+                metrics: {
+                    patternScore: document.getElementById("patternScore")?.innerText,
+                    vocabScore: document.getElementById("vocabScore")?.innerText,
+                    complexityScore: document.getElementById("complexityScore")?.innerText,
+                    repetitionScore: document.getElementById("repetitionScore")?.innerText
+                }
+            }, null, 2);
+            filename += '.json';
+            mimeType = 'application/json';
+            break;
+        case 'csv':
+            content = 'Date,Score,Verdict,Text\n';
+            content += `"${new Date().toISOString()}","${score}","${verdict}","${text.replace(/"/g, '""').substring(0, 500)}"`;
+            filename += '.csv';
+            mimeType = 'text/csv';
+            break;
+        case 'txt':
+            content = `CYBERHUB ANALYSIS REPORT\n`;
+            content += `========================\n`;
+            content += `Date: ${new Date().toLocaleString()}\n`;
+            content += `AI Probability: ${score}%\n`;
+            content += `Verdict: ${verdict}\n`;
+            content += `========================\n\n`;
+            content += `ANALYZED TEXT:\n${text}\n\n`;
+            content += `METRICS:\n`;
+            content += `- Pattern Score: ${document.getElementById("patternScore")?.innerText || '--'}\n`;
+            content += `- Vocabulary Score: ${document.getElementById("vocabScore")?.innerText || '--'}\n`;
+            content += `- Complexity Index: ${document.getElementById("complexityScore")?.innerText || '--'}\n`;
+            content += `- Repetition Rate: ${document.getElementById("repetitionScore")?.innerText || '--'}\n`;
+            filename += '.txt';
+            break;
+        case 'pdf':
+            // For PDF, we'll create a print-friendly version
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`
+                <html>
+                <head><title>CyberHub Report</title>
+                <style>
+                    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding: 20px; max-width: 800px; margin: 0 auto; }
+                    h1 { color: #6366f1; }
+                    .metric { margin: 10px 0; }
+                    .score { font-size: 24px; font-weight: bold; }
+                </style>
+                </head>
+                <body>
+                    <h1>CYBERHUB ANALYSIS REPORT</h1>
+                    <p><strong>Date:</strong> ${new Date().toLocaleString()}</p>
+                    <p><strong>AI Probability:</strong> <span class="score">${score}%</span></p>
+                    <p><strong>Verdict:</strong> ${verdict}</p>
+                    <hr>
+                    <pre style="white-space: pre-wrap; word-wrap: break-word;">${text}</pre>
+                </body>
+                </html>
+            `);
+            printWindow.document.close();
+            printWindow.print();
+            closeModal('exportModal');
+            showToast('PDF ready for printing');
+            return;
+    }
+    
+    // Download
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    
+    closeModal('exportModal');
+    showToast(`Report exported as ${format.toUpperCase()}`);
+    log('info', `Report exported: ${filename}`);
+}
+
+// ============ SETTINGS ============
+
+function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(err => {
+            showToast('Fullscreen not supported', 'error');
+        });
+    } else {
+        document.exitFullscreen();
+    }
+}
+
+// Load draft on startup
+function loadDraft() {
+    const draft = localStorage.getItem('cyberDraft');
+    if (draft && draft.length > 10) {
+        const textInput = document.getElementById("textInput");
+        if (textInput && !textInput.value) {
+            textInput.value = draft;
+            syncStats();
+            log('info', 'Draft restored from auto-save');
+        }
+    }
+}
+
+// ============ STATS ============
+
+function saveStats() {
+    try {
+        localStorage.setItem('cyberTotal', total);
+        localStorage.setItem('cyberAI', aiCount);
+        localStorage.setItem('cyberHuman', humanCount);
+    } catch (e) {
+        console.error('Failed to save stats:', e);
+    }
+}
+
+function updateStatsUI() {
+    const elements = {
+        countTotal: document.getElementById("countTotal"),
+        countAI: document.getElementById("countAI"),
+        countHuman: document.getElementById("countHuman")
+    };
+    
+    if (elements.countTotal) elements.countTotal.innerText = total;
+    if (elements.countAI) elements.countAI.innerText = aiCount;
+    if (elements.countHuman) elements.countHuman.innerText = humanCount;
+}
+
+function resetStats() {
+    if (confirm('Reset all statistics? This cannot be undone.')) {
+        total = 0;
+        aiCount = 0;
+        humanCount = 0;
+        saveStats();
+        showToast('Statistics reset');
+        log('info', 'Statistics reset');
+    }
+}
+
+function showToast(msg, type = "success") {
+    const t = document.getElementById("toast");
+    if (!t) return;
+    
+    t.innerText = msg;
+    t.className = 'toast';
+    if (type === "error") {
+        t.classList.add('error');
+    }
+    
+    // Trigger reflow
+    t.offsetHeight;
+    
+    t.classList.add("show");
+    
+    // Clear any existing timeout
+    if (t.hideTimeout) clearTimeout(t.hideTimeout);
+    
+    t.hideTimeout = setTimeout(() => {
+        t.classList.remove("show");
+    }, 3000);
+}
+
+// ============ MENU NAVIGATION ============
+
+function switchPanel(panelName) {
+    // Remove active from all menu items
+    document.querySelectorAll('.menu-item').forEach(item => {
+        item.classList.remove('active');
+    });
+    
+    // Add active to clicked item
+    const clickedItem = document.querySelector(`.menu-item[data-panel="${panelName}"]`);
+    if (clickedItem) {
+        clickedItem.classList.add('active');
+    }
+    
+    log('info', `Switched to panel: ${panelName}`);
+}
+
+// Initialize on load
+document.addEventListener('DOMContentLoaded', () => {
+    loadTheme();
+    loadDraft();
+    updateStatsUI();
+    log('system', 'System initialized...');
+    log('ready', 'Ready for input...');
+});
